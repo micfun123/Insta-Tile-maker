@@ -1,0 +1,7 @@
+node_modules/
+web/dist/
+bin/
+.data/
+.env
+server/internal/webui/dist/*
+!server/internal/webui/dist/.keep
