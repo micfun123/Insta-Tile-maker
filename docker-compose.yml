@@ -1,0 +1,39 @@
+services:
+  app:
+    build: .
+    image: carousel-studio:latest
+    restart: unless-stopped
+    environment:
+      BASE_URL: ${BASE_URL:?set BASE_URL in .env, e.g. https://carousel.example.com}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env (openssl rand -base64 48)}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
+      STORAGE_QUOTA_GB: ${STORAGE_QUOTA_GB:-5}
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+    volumes:
+      - carousel-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env, e.g. carousel.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  carousel-data:
+  caddy-data:
+  caddy-config:

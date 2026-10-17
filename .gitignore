@@ -5,3 +5,4 @@ bin/
 .env
 server/internal/webui/dist/*
 !server/internal/webui/dist/.keep
+*.tsbuildinfo
