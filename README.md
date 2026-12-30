@@ -19,7 +19,8 @@ Self-hosted web app for composing **seamless Instagram carousels**: panoramas an
 | Variable | Required | Description |
 |---|---|---|
 | `BASE_URL` | yes | Public URL, e.g. `https://carousel.example.com` (no trailing slash) |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | yes | OAuth client (see below) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | yes, unless `APP_PASSWORD` is set | OAuth client (see below). With `APP_PASSWORD` they are only needed for Google Photos import. |
+| `APP_PASSWORD` | no | ≥ 12 chars. Single-user mode: sign in with this password instead of Google. |
 | `SESSION_SECRET` | yes | ≥ 32 chars; generate with `openssl rand -base64 48`. Also derives the key that encrypts Google refresh tokens: **changing it invalidates all sessions and Google Photos links.** |
 | `DATA_DIR` | no | Default `/data`. Holds `carousel.db` and `images/`. |
 | `ALLOWED_EMAILS` | no | Comma-separated allowlist. Empty means any Google account can sign in. |

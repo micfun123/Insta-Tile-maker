@@ -15,6 +15,7 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	SessionSecret      string
+	AppPassword        string // set: single-user password login replaces Google sign-in
 	DataDir            string
 	AllowedEmails      map[string]bool // empty = anyone
 	QuotaBytes         int64
@@ -41,6 +42,7 @@ func FromEnv() (*Config, error) {
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
 		SessionSecret:      os.Getenv("SESSION_SECRET"),
+		AppPassword:        os.Getenv("APP_PASSWORD"),
 		DataDir:            envOr("DATA_DIR", "/data"),
 		AllowedEmails:      ParseEmails(os.Getenv("ALLOWED_EMAILS")),
 		TrustProxy:         os.Getenv("TRUST_PROXY") == "1" || strings.EqualFold(os.Getenv("TRUST_PROXY"), "true"),
@@ -56,11 +58,15 @@ func FromEnv() (*Config, error) {
 	}
 	c.QuotaBytes = int64(q * 1024 * 1024 * 1024)
 
+	required := map[string]string{"BASE_URL": c.BaseURL, "SESSION_SECRET": c.SessionSecret}
+	if c.AppPassword == "" {
+		required["GOOGLE_CLIENT_ID"] = c.GoogleClientID
+		required["GOOGLE_CLIENT_SECRET"] = c.GoogleClientSecret
+	} else if len(c.AppPassword) < 12 {
+		return nil, errors.New("APP_PASSWORD must be at least 12 characters")
+	}
 	var missing []string
-	for k, v := range map[string]string{
-		"BASE_URL": c.BaseURL, "GOOGLE_CLIENT_ID": c.GoogleClientID,
-		"GOOGLE_CLIENT_SECRET": c.GoogleClientSecret, "SESSION_SECRET": c.SessionSecret,
-	} {
+	for k, v := range required {
 		if v == "" {
 			missing = append(missing, k)
 		}
@@ -73,6 +79,9 @@ func FromEnv() (*Config, error) {
 	}
 	return c, nil
 }
+
+// GoogleEnabled reports whether OAuth credentials are configured (needed for Photos import).
+func (c *Config) GoogleEnabled() bool { return c.GoogleClientID != "" && c.GoogleClientSecret != "" }
 
 func ParseEmails(s string) map[string]bool {
 	m := map[string]bool{}

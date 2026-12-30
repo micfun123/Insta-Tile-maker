@@ -151,6 +151,9 @@ export const api = {
 
 export const imageUrl = (hash: string, thumb = false) => `/api/images/${hash}${thumb ? '/thumb' : ''}`;
 
+export const authMode = () => request<{ password: boolean }>('GET', '/auth/mode');
+export const passwordLogin = (password: string) => request<void>('POST', '/auth/password', { password });
+
 export function loginUrl(returnTo = location.pathname + location.search) {
   return `/auth/google/login?return=${encodeURIComponent(returnTo)}`;
 }
