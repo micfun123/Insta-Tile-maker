@@ -262,7 +262,7 @@ func TestTemplatesBuiltinAndShare(t *testing.T) {
 
 	var list []Template
 	alice.mustJSON("GET", "/api/templates", nil, 200, &list)
-	if len(list) != 6 {
+	if len(list) != len(builtinTemplates()) {
 		t.Fatalf("builtins = %d", len(list))
 	}
 	if resp, _ := alice.do("DELETE", "/api/templates/"+list[0].ID, nil); resp.StatusCode != http.StatusForbidden {
