@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -83,18 +85,70 @@ func (a *App) readOAuthState(r *http.Request) (*oauthState, error) {
 }
 
 func (a *App) authLogin(w http.ResponseWriter, r *http.Request) {
+	if a.cfg.AppPassword != "" {
+		// Password mode: Google sign-in is off; the SPA shows the password form at the return path.
+		http.Redirect(w, r, safeReturn(r.URL.Query().Get("return")), http.StatusFound)
+		return
+	}
 	a.startOAuth(w, r, a.loginOAuth, oauthState{Purpose: "login"}, oauth2.SetAuthURLParam("prompt", "select_account"))
 }
 
 // authPhotos starts the incremental consent for the Photos Picker scope.
 func (a *App) authPhotos(w http.ResponseWriter, r *http.Request) {
+	if !a.cfg.GoogleEnabled() {
+		// shortcut: plain-text error page, upgrade to a UI state if Photos import is ever optional for many users.
+		http.Error(w, "Google Photos import needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to be set.", http.StatusServiceUnavailable)
+		return
+	}
 	u := userFrom(r)
-	a.startOAuth(w, r, a.photosOAuth, oauthState{Purpose: "photos", UserID: u.ID},
+	opts := []oauth2.AuthCodeOption{
 		oauth2.AccessTypeOffline,
 		oauth2.SetAuthURLParam("include_granted_scopes", "true"),
 		oauth2.SetAuthURLParam("prompt", "consent"),
-		oauth2.SetAuthURLParam("login_hint", u.Email),
-	)
+	}
+	if u.Email != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("login_hint", u.Email))
+	}
+	a.startOAuth(w, r, a.photosOAuth, oauthState{Purpose: "photos", UserID: u.ID}, opts...)
+}
+
+func (a *App) authMode(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"password": a.cfg.AppPassword != ""})
+}
+
+// authPassword signs in the single local owner when APP_PASSWORD is set.
+func (a *App) authPassword(w http.ResponseWriter, r *http.Request) {
+	if a.cfg.AppPassword == "" {
+		writeError(w, http.StatusNotFound, "not_found", "password login is disabled")
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid body")
+		return
+	}
+	got, want := sha256.Sum256([]byte(body.Password)), sha256.Sum256([]byte(a.cfg.AppPassword))
+	if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		a.log.Warn("password login failed", "ip", a.clientIP(r))
+		writeError(w, http.StatusUnauthorized, "bad_password", "wrong password")
+		return
+	}
+	var uid int64
+	err := a.db.QueryRowContext(r.Context(), `
+		INSERT INTO users (google_sub, email, name, created_at) VALUES ('local:owner', '', 'Owner', ?)
+		ON CONFLICT(google_sub) DO UPDATE SET name = users.name
+		RETURNING id`, a.now().Unix()).Scan(&uid)
+	if err == nil {
+		err = a.createSession(w, r.Context(), uid)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "login failed")
+		return
+	}
+	a.log.Info("login", "user_id", uid, "method", "password")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *App) oauthCtx(ctx context.Context) context.Context {

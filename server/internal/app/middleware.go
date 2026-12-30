@@ -77,6 +77,11 @@ func (a *App) csrf(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// No session exists before login; a forged login can't succeed without the password.
+		if r.URL.Path == "/auth/password" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		cookie, err := r.Cookie(csrfCookie)
 		header := r.Header.Get(csrfHeader)
 		sess, serr := r.Cookie(sessionCookie)

@@ -45,6 +45,7 @@ type App struct {
 
 	jobs        *jobRegistry
 	authLimit   *rateLimiter
+	pwLimit     *rateLimiter
 	importLimit *rateLimiter
 
 	// ctx is cancelled on shutdown; background imports derive from it.
@@ -89,6 +90,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 		},
 		jobs:        newJobRegistry(),
 		authLimit:   newRateLimiter(20, time.Minute, 10),
+		pwLimit:     newRateLimiter(5, time.Minute, 5),
 		importLimit: newRateLimiter(120, time.Minute, 40),
 		ctx:         ctx,
 	}
@@ -107,6 +109,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", a.healthz)
 
 	// Auth
+	mux.HandleFunc("GET /auth/mode", a.authMode)
+	mux.Handle("POST /auth/password", a.limit(a.pwLimit, http.HandlerFunc(a.authPassword)))
 	mux.Handle("GET /auth/google/login", a.limit(a.authLimit, http.HandlerFunc(a.authLogin)))
 	mux.Handle("GET /auth/google/callback", a.limit(a.authLimit, http.HandlerFunc(a.authCallback)))
 	mux.Handle("GET /auth/google/photos", a.limit(a.authLimit, a.authed(a.authPhotos)))
@@ -178,6 +182,7 @@ func (a *App) janitor(ctx context.Context) {
 			}
 			a.jobs.prune(a.now())
 			a.authLimit.prune(a.now())
+			a.pwLimit.prune(a.now())
 			a.importLimit.prune(a.now())
 		}
 	}

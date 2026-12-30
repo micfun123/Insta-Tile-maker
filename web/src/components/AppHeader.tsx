@@ -19,7 +19,7 @@ export function AppHeader({ active }: { active: 'projects' | 'templates' | 'sett
         {tab('templates', '/templates', 'Templates')}
         <span className="flex-1" />
         <a {...linkProps('/settings')} className={`flex items-center gap-2 rounded-full p-1 ${active === 'settings' ? 'ring-2 ring-coral-500' : ''}`} title="Settings">
-          {me?.user.picture ? <img src={me.user.picture} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink-700 text-sm">{me?.user.email[0]?.toUpperCase()}</span>}
+          {me?.user.picture ? <img src={me.user.picture} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink-700 text-sm">{(me?.user.email || me?.user.name)?.[0]?.toUpperCase()}</span>}
         </a>
       </div>
     </header>
