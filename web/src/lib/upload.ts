@@ -2,7 +2,9 @@ import { api, ApiError, type ImageInfo } from '../api/client';
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-export const ACCEPT_ATTR = [...ACCEPTED, '.heic', '.heif'].join(',');
+// Only a MIME wildcard opens the phone's photo picker (local + cloud photos); listing
+// types or extensions makes Android fall back to the file browser. uploadFile filters.
+export const ACCEPT_ATTR = 'image/*';
 
 export function isHeic(f: File): boolean {
   return /^image\/hei[cf]/.test(f.type) || /\.hei[cf]$/i.test(f.name);
