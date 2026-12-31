@@ -193,6 +193,23 @@ func seasonal(se season) obj {
 	return doc("4:5", slides, se.bg, layers...)
 }
 
+// digitBars returns the bars, as [x, y, w, h] within a w×h box, that draw a
+// digit in the style of a digital clock. Only the digits a template uses are defined.
+func digitBars(d rune, w, h, t, gap float64) [][4]float64 {
+	m := (h - t) / 2 // top of the middle bar
+	top, mid, bottom := [4]float64{0, 0, w, t}, [4]float64{0, m, w, t}, [4]float64{0, h - t, w, t}
+	switch d {
+	case '0':
+		side := h - 2*t - 2*gap
+		return [][4]float64{top, {0, t + gap, t, side}, {w - t, t + gap, t, side}, bottom}
+	case '2':
+		return [][4]float64{top, {w - t, t + gap, t, m - t - 2*gap}, mid, {0, m + t + gap, t, h - t - m - t - 2*gap}, bottom}
+	case '7':
+		return [][4]float64{top, {w - t, t + gap, t, h - t - gap}}
+	}
+	panic(fmt.Sprintf("digitBars: no bars for %q", d))
+}
+
 func doc(ratio string, slides int, bg string, layers ...obj) obj {
 	return obj{"schemaVersion": 1, "ratio": ratio, "slideCount": slides,
 		"background": obj{"color": bg, "blurImage": nil}, "layers": layers, "tray": []string{}}
@@ -343,6 +360,20 @@ func builtinTemplates() []struct {
 	} {
 		add("season-"+se.id, se.name, seasonal(se))
 	}
+
+	// One digit per slide, every bar a photo, so the year builds up as you swipe.
+	g = &idGen{prefix: "year"}
+	gold := "#f2c14e"
+	var bars []obj
+	for i, d := range "2027" {
+		bx, by := float64(i)*a45+0.12, 0.2
+		for _, b := range digitBars(d, a45-0.24, 0.7, 0.13, 0.012) {
+			bars = append(bars, g.image(bx+b[0], by+b[1], b[2], b[3], 0, 18))
+		}
+	}
+	title := g.styled(0.12, 0.05, a45-0.24, 0.11, 0, "best of", textStyle{fontGeorgia, "italic", gold, "left", 0.09, 1})
+	sparkles := g.scatter(2027, 4*a45, 36, []string{"✦", "✧"}, []string{gold, "#ffe08a", "#c9a23a"}, append(append([]obj{}, bars...), title))
+	add("best-of-2027", "Best of 2027", doc("4:5", 4, "#11141d", append(append(sparkles, bars...), title)...))
 	return out
 }
 
