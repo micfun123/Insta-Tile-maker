@@ -50,3 +50,24 @@ func num(v any) float64 {
 	}
 	return v.(float64)
 }
+
+func TestDigitBars(t *testing.T) {
+	const w, h = 0.56, 0.7
+	want := map[rune]int{'0': 4, '2': 5, '7': 2}
+	for d, n := range want {
+		bars := digitBars(d, w, h, 0.13, 0.012)
+		if len(bars) != n {
+			t.Errorf("%c: %d bars, want %d", d, len(bars), n)
+		}
+		for i, a := range bars {
+			if a[0] < 0 || a[1] < 0 || a[2] <= 0 || a[3] <= 0 || a[0]+a[2] > w+1e-9 || a[1]+a[3] > h+1e-9 {
+				t.Errorf("%c: bar %d %v leaves the %vx%v box", d, i, a, w, h)
+			}
+			for _, b := range bars[i+1:] {
+				if a[0] < b[0]+b[2] && b[0] < a[0]+a[2] && a[1] < b[1]+b[3] && b[1] < a[1]+a[3] {
+					t.Errorf("%c: bars %v and %v overlap", d, a, b)
+				}
+			}
+		}
+	}
+}
