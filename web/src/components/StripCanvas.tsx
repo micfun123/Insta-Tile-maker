@@ -10,7 +10,7 @@ import { updateLayer } from '../model/ops';
 import { snapBox, snapTargets, snapValue, type SnapTargets } from '../model/snapping';
 import type { FrameRef, ImageLayer, Layer, LayoutLayer, ProjectDoc, RectLayer, TextLayer } from '../model/types';
 import { blurredCanvas, useFrameImage, useImageElement } from '../lib/imageCache';
-import { radiusPx, sourceCrop, textProps } from '../lib/scene';
+import { framedImageRect, radiusPx, sourceCrop, textProps } from '../lib/scene';
 import { dpr, isTouchDevice } from '../lib/device';
 import { useEditor } from '../store/editor';
 import { canvasBridge, useDrag } from '../store/drag';
@@ -626,7 +626,9 @@ function FramePlaceholder({ w, h, r, active, pd }: { w: number; h: number; r: nu
 }
 
 function FrameContent({ hash, crop, w, h, r, meta, warn, drop, dimmed, pd }: { hash: string | null; crop: ImageLayer['crop']; w: number; h: number; r: number; meta: CommonProps['meta']; warn: boolean; drop: boolean; dimmed: boolean; pd: boolean }) {
-  const img = useFrameImage(hash, Math.max(w, h) * dpr());
+  // Cover-fit and crop zoom draw the image larger than its frame; size by the drawn image.
+  const drawn = hash ? framedImageRect(w, h, meta.get(hash), undefined, crop) : null;
+  const img = useFrameImage(hash, (drawn ? Math.max(drawn.w, drawn.h) : Math.max(w, h)) * dpr());
   const src = hash && img ? sourceCrop(w, h, img, meta.get(hash), crop) : null;
   return (
     <>

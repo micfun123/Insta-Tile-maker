@@ -53,12 +53,16 @@ export function useImageElement(url: string | null): HTMLImageElement | undefine
   return img;
 }
 
+/** Long edge of the server's thumbnails (imaging.ThumbEdge). */
+const THUMB_EDGE = 512;
+
 /**
- * Editor image for a frame: the 512px thumbnail while small on screen (or
- * while the full image loads), the full-resolution image when large.
+ * Editor image for a frame: the thumbnail while it is sharp enough (or while
+ * the full image loads), the full-resolution image otherwise. drawnPx is the
+ * long edge of the whole image as drawn, in device pixels, crop and zoom included.
  */
-export function useFrameImage(hash: string | null, displayPx: number): HTMLImageElement | undefined {
-  const wantFull = !!hash && displayPx > 480;
+export function useFrameImage(hash: string | null, drawnPx: number): HTMLImageElement | undefined {
+  const wantFull = !!hash && drawnPx > THUMB_EDGE;
   const thumb = useImageElement(hash ? imageUrl(hash, true) : null);
   const full = useImageElement(wantFull && hash ? imageUrl(hash) : null);
   return (wantFull && full) || thumb;
