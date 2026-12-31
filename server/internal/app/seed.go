@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/rand/v2"
 )
 
 // Built-in templates use the same document schema as the web client
@@ -106,7 +107,91 @@ const (
 	fontGeorgia = "Georgia, serif"
 	fontCourier = "'Courier New', Courier, monospace"
 	fontImpact  = "Impact, 'Arial Black', sans-serif"
+	// Dingbat glyphs from symbol fonts; chosen because they have no colour-emoji form on phones.
+	fontSymbols = "'Noto Sans Symbols 2', 'Apple Symbols', 'Segoe UI Symbol', sans-serif"
+	a45         = 0.8 // 4:5 slide width in slide-height units
 )
+
+// covers reports whether point (px, py) lies within pad of layer l, rotation included.
+func covers(l obj, px, py, pad float64) bool {
+	s, c := math.Sincos(-l["rotation"].(float64) * math.Pi / 180)
+	dx, dy := px-l["x"].(float64), py-l["y"].(float64)
+	u, v := dx*c-dy*s, dx*s+dy*c
+	return u >= -pad && u <= l["w"].(float64)+pad && v >= -pad && v <= l["h"].(float64)+pad
+}
+
+// scatter places n small glyphs in the gaps between the given layers, so none sit hidden behind a photo.
+func (g *idGen) scatter(seed uint64, width float64, n int, glyphs, colors []string, avoid []obj) []obj {
+	r := rand.New(rand.NewPCG(seed, 0))
+	var out []obj
+	for tries := 0; len(out) < n && tries < 20000; tries++ {
+		size := 0.04 + r.Float64()*0.06
+		x, y := 0.01+r.Float64()*(width-size-0.02), 0.01+r.Float64()*(0.98-size)
+		rot, box := r.Float64()*60-30, size*1.2
+		hit := false
+		for _, c := range [][2]float64{{box, 0}, {box, box}, {0, box}} {
+			if cx, cy := at(x, y, rot, c[0], c[1]); cx < 0 || cy < 0 || cx > width || cy > 1 {
+				hit = true // rotated box would be cut off at the strip's edge
+			}
+		}
+		for _, l := range append(avoid, out...) {
+			if covers(l, x+size/2, y+size/2, size*0.6) {
+				hit = true
+				break
+			}
+		}
+		if hit {
+			continue
+		}
+		out = append(out, g.styled(x, y, box, box, rot, glyphs[r.IntN(len(glyphs))],
+			textStyle{fontSymbols, "normal", colors[r.IntN(len(colors))], "left", size, 1}))
+	}
+	return out
+}
+
+type season struct {
+	id, name, bg, ink, title   string
+	tapes, glyphs, glyphColors []string
+	polaroid                   bool
+}
+
+// seasonal is a taped photo dump in a season's colours, with decorations in the gaps.
+// Layer order: decorations, photos, tape, title, so tape always sits on the photos.
+func seasonal(se season) obj {
+	g := &idGen{prefix: se.id}
+	var photos, tape []obj
+	tapeAt := func(x, y, w, rot float64) {
+		tw, th := 0.13, 0.036
+		tx, ty := at(x, y, rot, w/2-tw/2, -th/2)
+		tape = append(tape, g.rect(tx, ty, tw, th, rot, se.tapes[len(tape)%len(se.tapes)], 2))
+	}
+	slides := 4
+	if se.polaroid {
+		slides = 3
+		for _, c := range [][3]float64{{0.1, 0.1, -6}, {0.56, 0.3, 5}, {1.14, 0.08, -3}, {1.5, 0.3, 8}, {1.84, 0.1, -4}} {
+			photos = append(photos, g.polaroid(c[0], c[1], 0.5, c[2], "")...)
+			tapeAt(c[0], c[1], 0.5, c[2])
+		}
+	} else {
+		for _, p := range [][5]float64{
+			{0.06, 0.14, 0.5, 0.6, -4}, {0.62, 0.08, 0.34, 0.42, 5}, {0.66, 0.56, 0.42, 0.34, -6},
+			{1.16, 0.12, 0.42, 0.52, 3}, {1.62, 0.5, 0.46, 0.4, -3}, {1.98, 0.08, 0.4, 0.36, 6},
+			{2.46, 0.18, 0.44, 0.56, -5}, {2.86, 0.5, 0.3, 0.4, 4},
+		} {
+			photos = append(photos, g.image(p[0], p[1], p[2], p[3], p[4], 0))
+			tapeAt(p[0], p[1], p[2], p[4])
+		}
+	}
+	titleY := 0.84
+	if se.polaroid {
+		titleY = 0.86
+	}
+	title := g.styled(0.08, titleY, 0.62, 0.07, -2, se.title, textStyle{fontCourier, "bold", se.ink, "left", 0.05, 1})
+	width := a45 * float64(slides)
+	deco := g.scatter(uint64(len(se.id))*7919, width, 30, se.glyphs, se.glyphColors, append(append([]obj{}, photos...), title))
+	layers := append(append(append(deco, photos...), tape...), title)
+	return doc("4:5", slides, se.bg, layers...)
+}
 
 func doc(ratio string, slides int, bg string, layers ...obj) obj {
 	return obj{"schemaVersion": 1, "ratio": ratio, "slideCount": slides,
@@ -117,7 +202,6 @@ func builtinTemplates() []struct {
 	id, name string
 	doc      obj
 } {
-	const a45 = 0.8 // 4:5 slide width in slide-height units
 	var out []struct {
 		id, name string
 		doc      obj
@@ -173,7 +257,7 @@ func builtinTemplates() []struct {
 		caption   string
 	}{
 		{0.1, 0.14, -6, "sunday"}, {0.56, 0.34, 5, ""}, {1.14, 0.1, -3, "us, again"},
-		{1.5, 0.36, 8, ""}, {1.84, 0.12, -4, "best day"},
+		{1.5, 0.33, 8, ""}, {1.84, 0.12, -4, "best day"},
 	} {
 		pol = append(pol, g.polaroid(c.x, c.y, 0.5, c.rot, c.caption)...)
 	}
@@ -247,6 +331,18 @@ func builtinTemplates() []struct {
 		g.rect(2*a45+0.41, 0.885, 0.34, 0.065, 0, "#ffd23f", 0),
 		g.styled(2*a45+0.41, 0.902, 0.34, 0.04, 0, "TO BE CONTINUED", textStyle{fontImpact, "normal", "#111111", "center", 0.027, 1}),
 	))
+	for _, se := range []season{
+		{id: "spring", name: "Spring photo dump", bg: "#f1f7ec", ink: "#2f5d3a", title: "Spring photo dump",
+			tapes: []string{"#f4b6c2", "#bfe3b4"}, glyphs: []string{"✿", "❀", "✾"}, glyphColors: []string{"#f2a7b8", "#e78aa1", "#9fd08f"}},
+		{id: "summer", name: "Summer photo dump", bg: "#fff2d9", ink: "#8a4b12", title: "Summer photo dump", polaroid: true,
+			tapes: []string{"#ffd166", "#7fd1c7"}, glyphs: []string{"✺", "✹", "✷"}, glyphColors: []string{"#ffb703", "#fb8500", "#5ec4b6"}},
+		{id: "autumn", name: "Autumn photo dump", bg: "#f6ece0", ink: "#6b2f16", title: "Autumn photo dump",
+			tapes: []string{"#d9822b", "#a4432a", "#e3b448"}, glyphs: []string{"❦", "❧"}, glyphColors: []string{"#c8642a", "#a4432a", "#d9a23b"}},
+		{id: "winter", name: "Winter photo dump", bg: "#e6eef5", ink: "#1f3a5a", title: "Winter photo dump", polaroid: true,
+			tapes: []string{"#cfe2f1", "#cfe2f1", "#c8463d"}, glyphs: []string{"❅", "❆"}, glyphColors: []string{"#8fb0cf", "#a9c3db", "#7a9fc4"}},
+	} {
+		add("season-"+se.id, se.name, seasonal(se))
+	}
 	return out
 }
 
