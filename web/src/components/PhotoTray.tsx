@@ -7,7 +7,6 @@ import { ACCEPT_ATTR, uploadFiles } from '../lib/upload';
 import { useEditor } from '../store/editor';
 import { canvasBridge, useDrag } from '../store/drag';
 import { useImages } from '../store/session';
-import { useGPhotos } from '../store/gphotos';
 import { toast } from '../store/toast';
 import { Icon, Spinner } from './ui';
 
@@ -44,7 +43,6 @@ export function PhotoTray() {
   const doc = useEditor((s) => s.doc);
   const selectedFrame = useEditor((s) => s.selectedFrame);
   const selectedId = useEditor((s) => s.selectedId);
-  const gphase = useGPhotos((s) => s.phase);
   const used = useMemo(() => (doc ? usedHashes(doc) : new Set<string>()), [doc]);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [uploading, setUploading] = useState(0);
@@ -147,8 +145,6 @@ export function PhotoTray() {
     else st.commit(() => res.doc);
   };
 
-  const startImport = () => useGPhotos.getState().start(addHashesToTray);
-
   return (
     <div className="flex flex-col gap-2 border-t border-white/5 bg-ink-850 px-3 pb-2 pt-2">
       <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -156,10 +152,6 @@ export function PhotoTray() {
         <button className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-ink-700 px-3 text-xs font-medium hover:bg-ink-600" onClick={() => fileRef.current?.click()}>
           {uploading > 0 ? <Spinner className="h-4 w-4" /> : <Icon name="upload" className="h-4 w-4" />}
           {uploading > 0 ? `Uploading ${uploading}…` : 'Upload'}
-        </button>
-        <button className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-ink-700 px-3 text-xs font-medium hover:bg-ink-600" onClick={startImport}>
-          {gphase === 'picking' || gphase === 'importing' ? <Spinner className="h-4 w-4" /> : <Icon name="photos" className="h-4 w-4" />}
-          Import from Google Photos
         </button>
         <span className="flex-1" />
         <button className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium hover:bg-white/10" onClick={fill} title="Fill empty frames in reading order">
@@ -173,7 +165,7 @@ export function PhotoTray() {
       <div className="flex h-20 gap-2 overflow-x-auto pb-1 no-scrollbar" data-testid="tray">
         {tray.length === 0 && (
           <button className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-ink-600 text-sm text-ink-400" onClick={() => fileRef.current?.click()}>
-            Upload photos or import from Google Photos, then drag them onto frames
+            Upload photos, then drag them onto frames
           </button>
         )}
         {tray.map((h) => (
